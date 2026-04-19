@@ -87,7 +87,26 @@ public class LatexGeneratorService {
         if (input == null) {
             return "";
         }
-        return input
+        String normalized = input
+                .replace("\r\n", "\n")
+                .replace("\r", "\n")
+                .replace('\u00A0', ' ')
+                .replace('\u2022', '-')
+                .replace('\u2013', '-')
+                .replace('\u2014', '-')
+                .replace('\u2018', '\'')
+                .replace('\u2019', '\'')
+                .replace('\u201C', '"')
+                .replace('\u201D', '"')
+                .replace('\u2026', '.');
+
+        normalized = normalized
+                .chars()
+                .map(ch -> ch >= 32 && ch <= 126 || ch == '\n' || ch == '\t' ? ch : ' ')
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                .toString();
+
+        return normalized
                 .replace("\\", "\\textbackslash{}")
                 .replace("&", "\\&")
                 .replace("%", "\\%")
@@ -97,7 +116,8 @@ public class LatexGeneratorService {
                 .replace("{", "\\{")
                 .replace("}", "\\}")
                 .replace("~", "\\textasciitilde{}")
-                .replace("^", "\\textasciicircum{}");
+                .replace("^", "\\textasciicircum{}")
+                .replace("\n", " ");
     }
 
     private String nullSafe(String value) {
