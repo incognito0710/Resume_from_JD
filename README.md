@@ -92,6 +92,8 @@ On Windows PowerShell:
 
 Server starts at `http://localhost:8080`.
 
+Open the built-in basic UI at `http://localhost:8080/`.
+
 Download endpoints:
 - `GET /files/{token}/resume.pdf`
 - `GET /files/{token}/resume.tex`
@@ -121,6 +123,30 @@ This prints generated PDF path and matched keywords.
 - Repo name: `resume-tailor-java`
 - Topics: `java`, `spring-boot`, `nlp`, `latex`, `pdf-generation`, `resume`, `ats`
 - Short description: `Tailor resumes to job descriptions and generate ATS-friendly PDF resumes via Spring Boot.`
+
+## Deploy (Render)
+
+This project is deployable as a web service on Render.
+
+1. Push repo to GitHub.
+2. In Render, create **Web Service** from this repo.
+3. Use these settings:
+   - Build Command: `./mvnw clean package -DskipTests`
+   - Start Command: `java -jar target/resume-tailor-0.0.1-SNAPSHOT.jar`
+4. Environment:
+   - `PORT` is provided by Render automatically (already wired in app config).
+
+Notes:
+- PDF generation needs LaTeX available on host. If your platform image does not include LaTeX, use Docker deploy.
+
+### Docker Deploy (recommended for hosted PDF support)
+
+```bash
+docker build -t resume-tailor-java .
+docker run -p 8080:8080 resume-tailor-java
+```
+
+Then open `http://localhost:8080/`.
 
 ## Edge cases handled
 

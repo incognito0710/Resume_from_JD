@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Resume Tailor</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --panel: #ffffff;
+      --text: #1b2430;
+      --muted: #5b6470;
+      --accent: #0b6bcb;
+      --border: #d9e1ea;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(160deg, #f8fbff, #eef3f9 60%, #f9fbfd);
+      color: var(--text);
+    }
+    .wrap {
+      max-width: 920px;
+      margin: 32px auto;
+      padding: 0 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 6px 16px rgba(27, 36, 48, 0.06);
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0 0 10px; font-size: 28px; }
+    p { margin: 0 0 10px; color: var(--muted); }
+    label { display: block; font-weight: 600; margin: 10px 0 6px; }
+    textarea, input {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font: inherit;
+      color: var(--text);
+      background: #fff;
+    }
+    textarea { min-height: 140px; resize: vertical; }
+    .row { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 700;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+    }
+    .result a { display: inline-block; margin-right: 8px; }
+    .small { font-size: 13px; color: var(--muted); }
+    @media (max-width: 760px) { .row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Resume Tailor</h1>
+      <p>Paste your base resume JSON and job description, then generate a tailored PDF.</p>
+    </div>
+
+    <div class="card">
+      <label for="resume">Resume JSON</label>
+      <textarea id="resume" placeholder='{"name":"...","skills":["Java"]}'></textarea>
+
+      <div class="row">
+        <div>
+          <label for="job">Job Description</label>
+          <textarea id="job" placeholder="Paste JD text"></textarea>
+        </div>
+        <div>
+          <label for="jobUrl">Job URL (optional)</label>
+          <input id="jobUrl" placeholder="https://..." />
+          <p class="small">If both are provided, JD text is used first.</p>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center;">
+        <button id="generateBtn">Generate Resume PDF</button>
+        <span id="status" class="small"></span>
+      </div>
+    </div>
+
+    <div class="card result" id="result" style="display:none;"></div>
+  </div>
+
+  <script>
+    const btn = document.getElementById("generateBtn");
+    const statusEl = document.getElementById("status");
+    const resultEl = document.getElementById("result");
+
+    btn.addEventListener("click", async () => {
+      statusEl.textContent = "Generating...";
+      resultEl.style.display = "none";
+      resultEl.innerHTML = "";
+
+      let resume;
+      try {
+        resume = JSON.parse(document.getElementById("resume").value || "{}");
+      } catch (e) {
+        statusEl.textContent = "Resume JSON is invalid.";
+        return;
+      }
+
+      const payload = {
+        resume,
+        job_description: document.getElementById("job").value,
+        job_url: document.getElementById("jobUrl").value
+      };
+
+      try {
+        const res = await fetch("/generate-resume", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Request failed");
+        }
+
+        const texUrl = data.pdfUrl.replace("resume.pdf", "resume.tex");
+        resultEl.innerHTML = `
+          <p><strong>Success.</strong> Download your files:</p>
+          <a href="${data.pdfUrl}" target="_blank">Download PDF</a>
+          <a href="${texUrl}" target="_blank">Download LaTeX</a>
+          <p class="small">Matched keywords: ${(data.matchedKeywords || []).join(", ")}</p>
+          <p class="small">Missing keywords: ${(data.missingKeywords || []).join(", ")}</p>
+        `;
+        resultEl.style.display = "block";
+        statusEl.textContent = "Done";
+      } catch (err) {
+        statusEl.textContent = "Failed: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
