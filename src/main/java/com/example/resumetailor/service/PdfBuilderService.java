@@ -26,21 +26,8 @@ public class PdfBuilderService {
             Path texFile = runDir.resolve("resume.tex");
             Files.writeString(texFile, latexSource, StandardCharsets.UTF_8);
 
-            ProcessBuilder processBuilder = buildProcessBuilder(runDir);
-            processBuilder.directory(runDir.toFile());
-            Process process = processBuilder.start();
-            boolean completed = process.waitFor(45, TimeUnit.SECONDS);
-            if (!completed) {
-                process.destroyForcibly();
-                throw new IllegalStateException("LaTeX compilation timed out");
-            }
-            int code = process.exitValue();
-            if (code != 0) {
-                String stdout = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-                String stderr = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
-                String logs = (stdout + "\n" + stderr).trim();
-                throw new IllegalStateException("LaTeX compilation failed: " + truncate(logs, 2500));
-            }
+            runPdflatex(runDir);
+            runPdflatex(runDir);
 
             Path pdfFile = runDir.resolve("resume.pdf");
             if (!Files.exists(pdfFile)) {
@@ -55,29 +42,38 @@ public class PdfBuilderService {
         }
     }
 
-    private ProcessBuilder buildProcessBuilder(Path runDir) {
-        ProcessBuilder latexmk = new ProcessBuilder(
-                "latexmk", "-pdf", "-interaction=nonstopmode", "resume.tex"
+    private void runPdflatex(Path runDir) throws IOException, InterruptedException {
+        ProcessBuilder processBuilder = new ProcessBuilder(
+                "pdflatex", "-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "resume.tex"
         );
-        latexmk.directory(runDir.toFile());
-        try {
-            Process probe = new ProcessBuilder("latexmk", "-v").start();
-            boolean ok = probe.waitFor(5, TimeUnit.SECONDS) && probe.exitValue() == 0;
-            if (ok) {
-                return latexmk;
-            }
-        } catch (Exception ignored) {
+        processBuilder.directory(runDir.toFile());
+        processBuilder.redirectErrorStream(true);
+        processBuilder.environment().put("MIKTEX_NONINTERACTIVE", "1");
+        Process process = processBuilder.start();
+
+        boolean completed = process.waitFor(120, TimeUnit.SECONDS);
+        if (!completed) {
+            process.destroyForcibly();
+            throw new IllegalStateException("LaTeX compilation timed out. MiKTeX may be waiting for package install; open MiKTeX Console and install missing packages.");
         }
-        return new ProcessBuilder("pdflatex", "-interaction=nonstopmode", "resume.tex");
+
+        int code = process.exitValue();
+        String logs = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        if (code != 0) {
+            Files.writeString(runDir.resolve("latex-error.log"), truncate(logs, 12000), StandardCharsets.UTF_8);
+            throw new IllegalStateException("LaTeX compilation failed: " + truncate(logs, 2500));
+        }
     }
 
     private String truncate(String value, int max) {
         if (value == null) {
             return "";
         }
-        if (value.length() <= max) {
-            return value;
+        String compact = value.replace("\r", " ").replace("\n", " ").replaceAll("\\s+", " ").trim();
+        if (compact.length() <= max) {
+            return compact;
         }
-        return value.substring(0, max) + "...";
+        return compact.substring(0, max) + "...";
     }
+
 }

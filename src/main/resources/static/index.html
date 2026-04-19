@@ -103,6 +103,19 @@
       border-bottom: 1px dashed rgba(158, 223, 255, 0.5);
       padding-bottom: 2px;
     }
+    .preview-wrap {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #0c121a;
+    }
+    .preview-wrap iframe {
+      width: 100%;
+      height: 620px;
+      border: 0;
+      background: #fff;
+    }
     .result a:hover { color: #c7eeff; border-bottom-color: rgba(199, 238, 255, 0.8); }
     .small { font-size: 13px; color: var(--muted); }
     #status { min-height: 18px; }
@@ -138,6 +151,7 @@
 
       <div style="margin-top:12px;display:flex;gap:8px;align-items:center;">
         <button id="generateBtn">Generate Resume PDF</button>
+        <button id="convertBtn" type="button">Convert PDF to JSON</button>
         <span id="status" class="small"></span>
       </div>
     </div>
@@ -147,8 +161,47 @@
 
   <script>
     const btn = document.getElementById("generateBtn");
+    const convertBtn = document.getElementById("convertBtn");
     const statusEl = document.getElementById("status");
     const resultEl = document.getElementById("result");
+
+    convertBtn.addEventListener("click", async () => {
+      statusEl.textContent = "Converting PDF...";
+      statusEl.style.color = "var(--muted)";
+      resultEl.style.display = "none";
+      resultEl.innerHTML = "";
+
+      const pdfInput = document.getElementById("resumePdf");
+      if (!pdfInput.files || pdfInput.files.length === 0) {
+        statusEl.textContent = "Please upload a PDF resume first.";
+        statusEl.style.color = "var(--error)";
+        return;
+      }
+
+      try {
+        const form = new FormData();
+        form.append("resume_pdf", pdfInput.files[0]);
+
+        const res = await fetch("/parse-resume-pdf", {
+          method: "POST",
+          body: form
+        });
+        const contentType = res.headers.get("content-type") || "";
+        const data = contentType.includes("application/json")
+          ? await res.json()
+          : { error: await res.text() };
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to convert PDF");
+        }
+
+        document.getElementById("resume").value = JSON.stringify(data.resume || {}, null, 2);
+        statusEl.textContent = "PDF converted to JSON. You can edit and generate now.";
+        statusEl.style.color = "var(--ok)";
+      } catch (err) {
+        statusEl.textContent = "Failed: " + err.message;
+        statusEl.style.color = "var(--error)";
+      }
+    });
 
     btn.addEventListener("click", async () => {
       statusEl.textContent = "Generating...";
@@ -185,6 +238,9 @@
             <a href="${data.texUrl}" target="_blank">Download LaTeX</a>
             <p class="small">Matched keywords: ${(data.matchedKeywords || []).join(", ")}</p>
             <p class="small">Missing keywords: ${(data.missingKeywords || []).join(", ")}</p>
+            <div class="preview-wrap">
+              <iframe title="Resume PDF Preview" src="${data.pdfUrl}#view=FitH"></iframe>
+            </div>
           `;
           resultEl.style.display = "block";
           statusEl.textContent = "Done";
@@ -227,6 +283,9 @@
           <a href="${texUrl}" target="_blank">Download LaTeX</a>
           <p class="small">Matched keywords: ${(data.matchedKeywords || []).join(", ")}</p>
           <p class="small">Missing keywords: ${(data.missingKeywords || []).join(", ")}</p>
+          <div class="preview-wrap">
+            <iframe title="Resume PDF Preview" src="${data.pdfUrl}#view=FitH"></iframe>
+          </div>
         `;
         resultEl.style.display = "block";
         statusEl.textContent = "Done";

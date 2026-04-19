@@ -15,6 +15,9 @@ public class GenerateResumeRequest {
     @JsonProperty("job_url")
     @JsonAlias("jobUrl")
     private String jobUrl;
+    @JsonProperty("source_resume_latex")
+    @JsonAlias("sourceResumeLatex")
+    private String sourceResumeLatex;
 
     public Resume getResume() {
         return resume;
@@ -46,5 +49,13 @@ public class GenerateResumeRequest {
 
     public void setJobUrl(String jobUrl) {
         this.jobUrl = jobUrl;
+    }
+
+    public String getSourceResumeLatex() {
+        return sourceResumeLatex;
+    }
+
+    public void setSourceResumeLatex(String sourceResumeLatex) {
+        this.sourceResumeLatex = sourceResumeLatex;
     }
 }

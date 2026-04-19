@@ -18,7 +18,9 @@ public class ResumeGenerationService {
     private final RuleBasedResumeTextParser ruleBasedResumeTextParser;
     private final JobAnalyzerService jobAnalyzerService;
     private final TailoringEngineService tailoringEngineService;
-    private final LlmTailoringService llmTailoringService;
+    private final TailoringProtocolService tailoringProtocolService;
+    private final LayoutConstantsService layoutConstantsService;
+    private final PageCalibrationService pageCalibrationService;
     private final LatexGeneratorService latexGeneratorService;
     private final PdfBuilderService pdfBuilderService;
     private final FileTokenService fileTokenService;
@@ -29,7 +31,9 @@ public class ResumeGenerationService {
                                    RuleBasedResumeTextParser ruleBasedResumeTextParser,
                                    JobAnalyzerService jobAnalyzerService,
                                    TailoringEngineService tailoringEngineService,
-                                   LlmTailoringService llmTailoringService,
+                                   TailoringProtocolService tailoringProtocolService,
+                                   LayoutConstantsService layoutConstantsService,
+                                   PageCalibrationService pageCalibrationService,
                                    LatexGeneratorService latexGeneratorService,
                                    PdfBuilderService pdfBuilderService,
                                    FileTokenService fileTokenService,
@@ -39,7 +43,9 @@ public class ResumeGenerationService {
         this.ruleBasedResumeTextParser = ruleBasedResumeTextParser;
         this.jobAnalyzerService = jobAnalyzerService;
         this.tailoringEngineService = tailoringEngineService;
-        this.llmTailoringService = llmTailoringService;
+        this.tailoringProtocolService = tailoringProtocolService;
+        this.layoutConstantsService = layoutConstantsService;
+        this.pageCalibrationService = pageCalibrationService;
         this.latexGeneratorService = latexGeneratorService;
         this.pdfBuilderService = pdfBuilderService;
         this.fileTokenService = fileTokenService;
@@ -53,9 +59,10 @@ public class ResumeGenerationService {
         Resume parsedResume = resumeParserService.parse(baseResume);
         JobAnalysis analysis = jobAnalyzerService.analyze(jobDescription);
         TailoringResult tailored = tailoringEngineService.tailor(parsedResume, analysis);
-        Resume llmTailored = llmTailoringService.applyLlmLikeRewrite(tailored.getTailoredResume(), analysis);
+        LayoutConstants constants = layoutConstantsService.loadConstants();
+        PageCalibrationService.CalibrationResult calibration = pageCalibrationService.calibrate(tailored.getTailoredResume());
 
-        String latex = latexGeneratorService.generate(llmTailored);
+        String latex = latexGeneratorService.generate(calibration.resume(), constants);
         Path pdfPath = pdfBuilderService.compileLatexToPdf(latex, Path.of(appProperties.getOutputDir()));
         String outputId = pdfBuilderService.resolveOutputId(pdfPath);
         String token = fileTokenService.createToken(outputId);
@@ -66,6 +73,13 @@ public class ResumeGenerationService {
         response.setLatexSource(latex);
         response.setMatchedKeywords(tailored.getMatchedKeywords());
         response.setMissingKeywords(tailored.getMissingKeywords());
+        response.setTailoringMode("targeted-minimal-edits");
+        response.setPolicy(tailoringProtocolService.corePolicy());
+        response.setProtocolSteps(tailoringProtocolService.workflowSteps());
+        response.setLayoutConstants(constants.toMap());
+        response.setLayoutRationale(layoutConstantsService.rationale());
+        response.setCalibrationActions(calibration.actions());
+        response.setCoverageReport(tailoringEngineService.coverageReport());
         return response;
     }
 
@@ -73,10 +87,13 @@ public class ResumeGenerationService {
         if (request.getResume() != null) {
             return request.getResume();
         }
+        if (request.getSourceResumeLatex() != null && !request.getSourceResumeLatex().isBlank()) {
+            return ruleBasedResumeTextParser.parse(request.getSourceResumeLatex());
+        }
         if (request.getResumeText() != null && !request.getResumeText().isBlank()) {
             return ruleBasedResumeTextParser.parse(request.getResumeText());
         }
-        throw new IllegalArgumentException("Either resume JSON or resumeText must be provided");
+        throw new IllegalArgumentException("Either resume JSON, source_resume_latex, or resumeText must be provided");
     }
 
     private String resolveJobDescription(GenerateResumeRequest request) {

@@ -36,7 +36,7 @@ public class ResumeController {
             @RequestParam(value = "job_url", required = false) String jobUrl) {
 
         GenerateResumeRequest request = new GenerateResumeRequest();
-        request.setResumeText(pdfResumeExtractorService.extractText(resumePdf));
+        request.setResume(pdfResumeExtractorService.extractResumeJson(resumePdf));
         request.setJobDescription(jobDescription);
         request.setJobUrl(jobUrl);
 
@@ -48,5 +48,13 @@ public class ResumeController {
         out.setMatchedKeywords(response.getMatchedKeywords());
         out.setMissingKeywords(response.getMissingKeywords());
         return ResponseEntity.ok(out);
+    }
+
+    @PostMapping("/parse-resume-pdf")
+    public ResponseEntity<ParseResumePdfResponse> parseResumePdf(@RequestParam("resume_pdf") MultipartFile resumePdf) {
+        ParseResumePdfResponse response = new ParseResumePdfResponse();
+        response.setExtractedText(pdfResumeExtractorService.extractText(resumePdf));
+        response.setResume(pdfResumeExtractorService.extractResumeJson(resumePdf));
+        return ResponseEntity.ok(response);
     }
 }

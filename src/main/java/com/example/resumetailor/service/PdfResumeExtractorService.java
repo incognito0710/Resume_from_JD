@@ -1,5 +1,6 @@
 package com.example.resumetailor.service;
 
+import com.example.resumetailor.model.Resume;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -10,6 +11,12 @@ import java.io.IOException;
 
 @Service
 public class PdfResumeExtractorService {
+
+    private final RuleBasedResumeTextParser ruleBasedResumeTextParser;
+
+    public PdfResumeExtractorService(RuleBasedResumeTextParser ruleBasedResumeTextParser) {
+        this.ruleBasedResumeTextParser = ruleBasedResumeTextParser;
+    }
 
     public String extractText(MultipartFile file) {
         if (file == null || file.isEmpty()) {
@@ -29,5 +36,19 @@ public class PdfResumeExtractorService {
         } catch (IOException ex) {
             throw new IllegalArgumentException("Failed to read resume PDF: " + ex.getMessage(), ex);
         }
+    }
+
+    public Resume extractResumeJson(MultipartFile file) {
+        String text = extractText(file);
+        Resume parsed = ruleBasedResumeTextParser.parse(text);
+        if (parsed.getName() == null || parsed.getName().isBlank()) {
+            throw new IllegalArgumentException("Cannot read \"" + safeName(file) + "\" (this model does not support pdf input). Use source_resume_latex, resume JSON, or extracted text path.");
+        }
+        return parsed;
+    }
+
+    private String safeName(MultipartFile file) {
+        String name = file == null ? null : file.getOriginalFilename();
+        return name == null || name.isBlank() ? "resume.pdf" : name;
     }
 }

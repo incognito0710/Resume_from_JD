@@ -7,8 +7,46 @@ Production-ready, lightweight backend that tailors a resume to a job description
 - End-to-end pipeline: Resume input -> job analysis -> tailoring -> LaTeX -> PDF
 - Multiple inputs: resume JSON or text, job text or URL
 - Downloadable outputs: tokenized PDF/LaTeX routes
+- In-browser PDF preview before download
 - Fast and modular architecture with clean service boundaries
 - Resume-safe tailoring: no fabricated experience
+- Professional tailoring policy enforced: targeted minimal edits only, no from-scratch resume generation
+
+## Tailoring Policy (Enforced)
+
+This project follows a strict policy:
+
+"You are a professional resume tailoring agent. Your job is NOT to generate a resume from scratch.
+Your job is to take an existing resume and make targeted, minimal edits to tailor it for a specific
+job description. You must preserve all original data (name, education, projects, achievements,
+certifications) exactly as provided — do not invent, rename, or replace any existing content."
+
+Implemented behavior:
+- Preserve identity, education, projects, achievements, and certifications from source inputs.
+- Perform only minimal rewording and keyword alignment where there is honest basis.
+- Mark JD keyword coverage as present/missing in the API output.
+
+## ATS / LaTeX Standards Applied
+
+Research-aligned defaults used by this project:
+- Font size: `10.5pt` to `11pt` range (default: `11pt`)
+- Margins: approximately `0.5in` each side for one-page fit
+- Spacing: low `itemsep/topsep` with controlled `vspace` to avoid overflow
+- ATS-safe structure: single-column, text-first, no images, no decorative layout columns
+- Template base: Jake's Resume template structure and macros
+
+Note: This backend currently accepts JSON/text/PDF extraction input. It does **not** accept source PDF as a semantic model input for exact layout recovery; use LaTeX source (`source_resume_latex`) for highest fidelity.
+
+## Protocol-Driven Workflow
+
+The backend now executes a protocol-aligned flow per request:
+
+1. **Layout constants loaded** (`LayoutConstantsService`): font/margin/spacing defaults aligned to one-page ATS-safe output.
+2. **Source extraction path** (`resume`, `resume_text`, or `source_resume_latex`): no synthetic sections created.
+3. **JD keyword analysis** (`JobAnalyzerService` + `TailoringEngineService`): generates `[PRESENT]` and `[MISSING]` coverage report.
+4. **Targeted edits only** (`TailoringEngineService`): minimal bullet-level wording alignment with honest-basis checks.
+5. **One-page calibration** (`PageCalibrationService`): trims/expands only within strict limits.
+6. **Compile and render** (`PdfBuilderService`): compiles PDF and verifies output.
 
 ## Demo API Flow
 
@@ -31,9 +69,11 @@ Production-ready, lightweight backend that tailors a resume to a job description
    - URL content scraped with `Jsoup`
 
 2. **Processing Layer**
-   - `ResumeParserService` (+ `RuleBasedResumeTextParser`)
-   - `JobAnalyzerService` (required skills, keywords, responsibilities)
-   - `TailoringEngineService` (keyword alignment, relevance ranking, bullet rewriting)
+    - `ResumeParserService` (+ `RuleBasedResumeTextParser`)
+    - `JobAnalyzerService` (required skills, keywords, responsibilities)
+    - `TailoringEngineService` (strict targeted edits, keyword alignment, minimal bullet rewrites)
+    - `TailoringProtocolService` (policy + workflow constants)
+    - `LayoutConstantsService` + `PageCalibrationService` (layout calibration)
 
 3. **LaTeX Generator**
    - `LatexGeneratorService` builds ATS-friendly single-column template
@@ -57,7 +97,8 @@ Example request:
     "email": "nikita@example.com",
     "skills": ["Java", "Spring Boot", "MySQL"]
   },
-  "job_description": "Looking for Java Spring Boot engineer with Docker and AWS"
+  "job_description": "Looking for Java Spring Boot engineer with Docker and AWS",
+  "source_resume_latex": "% optional full source LaTeX"
 }
 ```
 
@@ -81,6 +122,27 @@ Response:
 }
 ```
 
+### POST `/parse-resume-pdf`
+
+Multipart form fields:
+
+- `resume_pdf` (required, PDF file)
+
+Response:
+
+```json
+{
+  "resume": {
+    "name": "...",
+    "skills": ["..."]
+  },
+  "extractedText": "..."
+}
+```
+
+If PDF parsing fails semantically, API returns guidance:
+`Cannot read "<file>.pdf" (this model does not support pdf input). Use source_resume_latex, resume JSON, or extracted text path.`
+
 Example response:
 
 ```json
@@ -89,7 +151,14 @@ Example response:
   "outputId": "<uuid>",
   "latexSource": "\\documentclass...",
   "matchedKeywords": ["java", "spring boot"],
-  "missingKeywords": ["docker", "aws"]
+  "missingKeywords": ["docker", "aws"],
+  "tailoringMode": "targeted-minimal-edits",
+  "policy": "You are a professional resume tailoring agent...",
+  "protocolSteps": ["STEP 1 ...", "STEP 2 ..."],
+  "layoutConstants": {"fontSizePt": "10.5"},
+  "layoutRationale": ["..."],
+  "calibrationActions": ["..."],
+  "coverageReport": ["[PRESENT] java", "[MISSING] kubernetes"]
 }
 ```
 

@@ -17,23 +17,28 @@ import java.util.stream.Collectors;
 @Service
 public class TailoringEngineService {
 
+    private final List<String> lastCoverageReport = new ArrayList<>();
+
     public TailoringResult tailor(Resume baseResume, JobAnalysis analysis) {
         Resume tailored = deepCopyResume(baseResume);
 
-        Set<String> resumeSkills = new LinkedHashSet<>(lowercaseList(tailored.getSkills()));
-        Set<String> jobSkills = new LinkedHashSet<>(lowercaseList(analysis.getRequiredSkills()));
+        KeywordCoverage coverage = analyzeCoverage(tailored, analysis);
+        synchronized (lastCoverageReport) {
+            lastCoverageReport.clear();
+            coverage.getPresentKeywords().forEach(k -> lastCoverageReport.add("[PRESENT] " + k));
+            coverage.getMissingKeywords().forEach(k -> lastCoverageReport.add("[MISSING] " + k));
+        }
 
-        List<String> matched = jobSkills.stream().filter(resumeSkills::contains).toList();
-        List<String> missing = jobSkills.stream().filter(skill -> !resumeSkills.contains(skill)).toList();
-
-        tailored.setSkills(prioritizeSkills(tailored.getSkills(), analysis.getKeywords()));
-        tailored.setExperience(rankAndRewriteExperience(tailored.getExperience(), analysis));
-        tailored.setProjects(rankAndRewriteProjects(tailored.getProjects(), analysis));
+        tailored.setSummary(rewriteSummaryMinimal(tailored.getSummary(), coverage.getPresentKeywords()));
+        tailored.setSkills(prioritizeSkills(tailored.getSkills(), coverage.getPresentKeywords()));
+        tailored.setExperience(rankAndRewriteExperienceMinimal(tailored.getExperience(), coverage));
+        tailored.setProjects(rankAndRewriteProjectsMinimal(tailored.getProjects(), coverage));
 
         TailoringResult result = new TailoringResult();
         result.setTailoredResume(tailored);
-        result.setMatchedKeywords(matched);
-        result.setMissingKeywords(missing);
+        result.setMatchedKeywords(coverage.getPresentKeywords());
+        result.setPresentKeywords(coverage.getPresentKeywords());
+        result.setMissingKeywords(coverage.getMissingKeywords());
         return result;
     }
 
@@ -76,72 +81,165 @@ public class TailoringEngineService {
         return values.stream().map(v -> v.toLowerCase(Locale.ROOT)).toList();
     }
 
-    private List<String> prioritizeSkills(List<String> skills, List<String> keywords) {
-        Set<String> keywordSet = new LinkedHashSet<>(lowercaseList(keywords));
+    private List<String> prioritizeSkills(List<String> skills, List<String> presentKeywords) {
+        Set<String> keywordSet = new LinkedHashSet<>(lowercaseList(presentKeywords));
         return skills.stream()
                 .sorted((a, b) -> Boolean.compare(keywordSet.contains(b.toLowerCase(Locale.ROOT)), keywordSet.contains(a.toLowerCase(Locale.ROOT))))
                 .toList();
     }
 
-    private List<Experience> rankAndRewriteExperience(List<Experience> source, JobAnalysis analysis) {
+    private List<Experience> rankAndRewriteExperienceMinimal(List<Experience> source, KeywordCoverage coverage) {
         return source.stream()
-                .sorted((a, b) -> Double.compare(scoreExperience(b, analysis), scoreExperience(a, analysis)))
+                .sorted((a, b) -> Double.compare(scoreExperience(b, coverage), scoreExperience(a, coverage)))
                 .limit(4)
-                .map(item -> rewriteExperience(item, analysis))
+                .map(item -> rewriteExperienceMinimal(item, coverage))
                 .collect(Collectors.toList());
     }
 
-    private double scoreExperience(Experience experience, JobAnalysis analysis) {
+    private double scoreExperience(Experience experience, KeywordCoverage coverage) {
         String text = String.join(" ", experience.getBullets()) + " " + String.join(" ", experience.getTechnologies());
-        String target = String.join(" ", analysis.getKeywords());
+        String target = String.join(" ", coverage.getJobKeywords());
         return TextMatchUtil.overlapScore(text, target);
     }
 
-    private Experience rewriteExperience(Experience experience, JobAnalysis analysis) {
-        List<String> keywords = analysis.getKeywords();
+    private Experience rewriteExperienceMinimal(Experience experience, KeywordCoverage coverage) {
         List<String> rewritten = experience.getBullets().stream()
-                .map(bullet -> rewriteBullet(bullet, keywords))
+                .map(bullet -> rewriteBulletMinimal(bullet, coverage.getPresentKeywords()))
                 .limit(4)
                 .toList();
         experience.setBullets(rewritten);
         return experience;
     }
 
-    private List<Project> rankAndRewriteProjects(List<Project> source, JobAnalysis analysis) {
+    private List<Project> rankAndRewriteProjectsMinimal(List<Project> source, KeywordCoverage coverage) {
         return source.stream()
-                .sorted((a, b) -> Double.compare(scoreProject(b, analysis), scoreProject(a, analysis)))
+                .sorted((a, b) -> Double.compare(scoreProject(b, coverage), scoreProject(a, coverage)))
                 .limit(3)
-                .map(item -> rewriteProject(item, analysis))
+                .map(item -> rewriteProjectMinimal(item, coverage))
                 .collect(Collectors.toList());
     }
 
-    private double scoreProject(Project project, JobAnalysis analysis) {
+    private double scoreProject(Project project, KeywordCoverage coverage) {
         String text = String.join(" ", project.getBullets()) + " " + project.getDescription();
-        String target = String.join(" ", analysis.getKeywords());
+        String target = String.join(" ", coverage.getJobKeywords());
         return TextMatchUtil.overlapScore(text, target);
     }
 
-    private Project rewriteProject(Project project, JobAnalysis analysis) {
+    private Project rewriteProjectMinimal(Project project, KeywordCoverage coverage) {
         List<String> rewritten = project.getBullets().stream()
-                .map(bullet -> rewriteBullet(bullet, analysis.getKeywords()))
+                .map(bullet -> rewriteBulletMinimal(bullet, coverage.getPresentKeywords()))
                 .limit(3)
                 .toList();
         project.setBullets(rewritten);
         return project;
     }
 
-    private String rewriteBullet(String bullet, List<String> keywords) {
+    private String rewriteBulletMinimal(String bullet, List<String> presentKeywords) {
+        if (bullet == null || bullet.isBlank()) {
+            return bullet;
+        }
         String lower = bullet.toLowerCase(Locale.ROOT);
-        for (String keyword : keywords) {
+        for (String keyword : presentKeywords) {
             if (lower.contains(keyword.toLowerCase(Locale.ROOT))) {
                 return bullet;
             }
         }
-        for (String keyword : keywords) {
-            if (keyword.length() > 3) {
-                return "Applied " + keyword + " in " + bullet;
+        for (String keyword : presentKeywords) {
+            if (keyword.length() > 3 && hasHonestBasis(bullet, keyword)) {
+                return injectKeyword(bullet, keyword);
             }
         }
         return bullet;
+    }
+
+    private String rewriteSummaryMinimal(String summary, List<String> presentKeywords) {
+        if (summary == null || summary.isBlank()) {
+            return summary;
+        }
+        List<String> top = presentKeywords.stream().limit(5).toList();
+        if (top.isEmpty()) {
+            return summary;
+        }
+        String lowerSummary = summary.toLowerCase(Locale.ROOT);
+        boolean alreadyFrontLoaded = top.stream().allMatch(k -> lowerSummary.contains(k.toLowerCase(Locale.ROOT)));
+        if (alreadyFrontLoaded) {
+            return summary;
+        }
+        return summary;
+    }
+
+    private boolean hasHonestBasis(String bullet, String keyword) {
+        Set<String> bulletTokens = TextMatchUtil.tokenize(bullet);
+        Set<String> keywordTokens = TextMatchUtil.tokenize(keyword);
+        return keywordTokens.stream().anyMatch(bulletTokens::contains);
+    }
+
+    private String injectKeyword(String bullet, String keyword) {
+        if (bullet.endsWith(".")) {
+            return bullet.substring(0, bullet.length() - 1) + " using " + keyword + ".";
+        }
+        return bullet + " using " + keyword;
+    }
+
+    private KeywordCoverage analyzeCoverage(Resume resume, JobAnalysis analysis) {
+        Set<String> resumeTextTokens = new LinkedHashSet<>();
+        resumeTextTokens.addAll(lowercaseList(resume.getSkills()));
+        resume.getExperience().forEach(e -> {
+            resumeTextTokens.addAll(lowercaseList(e.getTechnologies()));
+            e.getBullets().forEach(b -> resumeTextTokens.addAll(TextMatchUtil.tokenize(b)));
+        });
+        resume.getProjects().forEach(p -> {
+            resumeTextTokens.addAll(lowercaseList(p.getTechnologies()));
+            p.getBullets().forEach(b -> resumeTextTokens.addAll(TextMatchUtil.tokenize(b)));
+            resumeTextTokens.addAll(TextMatchUtil.tokenize(p.getDescription()));
+        });
+        resumeTextTokens.addAll(TextMatchUtil.tokenize(resume.getSummary()));
+
+        List<String> jdKeywords = analysis.getKeywords().stream().map(k -> k.toLowerCase(Locale.ROOT)).toList();
+        List<String> present = jdKeywords.stream()
+                .filter(k -> resumeTextTokens.contains(k) || overlapsTokens(k, resumeTextTokens))
+                .distinct()
+                .toList();
+        List<String> missing = jdKeywords.stream()
+                .filter(k -> !present.contains(k))
+                .distinct()
+                .toList();
+
+        return new KeywordCoverage(jdKeywords, present, missing);
+    }
+
+    private boolean overlapsTokens(String keyword, Set<String> resumeTextTokens) {
+        Set<String> keywordTokens = TextMatchUtil.tokenize(keyword);
+        return keywordTokens.stream().anyMatch(resumeTextTokens::contains);
+    }
+
+    private static final class KeywordCoverage {
+        private final List<String> jobKeywords;
+        private final List<String> presentKeywords;
+        private final List<String> missingKeywords;
+
+        private KeywordCoverage(List<String> jobKeywords, List<String> presentKeywords, List<String> missingKeywords) {
+            this.jobKeywords = jobKeywords;
+            this.presentKeywords = presentKeywords;
+            this.missingKeywords = missingKeywords;
+        }
+
+        public List<String> getJobKeywords() {
+            return jobKeywords;
+        }
+
+        public List<String> getPresentKeywords() {
+            return presentKeywords;
+        }
+
+        public List<String> getMissingKeywords() {
+            return missingKeywords;
+        }
+    }
+
+    public List<String> coverageReport() {
+        synchronized (lastCoverageReport) {
+            return new ArrayList<>(lastCoverageReport);
+        }
     }
 }
