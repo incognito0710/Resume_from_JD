@@ -1,0 +1,39 @@
+{
+  "name": "Nikita Yadav",
+  "email": "nikita@example.com",
+  "phone": "+91-99999-99999",
+  "location": "Pune, India",
+  "summary": "Java full stack developer focused on scalable backend systems and practical product delivery.",
+  "skills": ["Java", "Spring Boot", "REST", "MySQL", "Docker", "AWS", "React"],
+  "experience": [
+    {
+      "title": "Software Developer",
+      "company": "Acme Tech",
+      "duration": "2023-Present",
+      "bullets": [
+        "Built REST APIs using Spring Boot for order management",
+        "Improved query performance for MySQL workloads",
+        "Containerized services with Docker and deployed on AWS"
+      ],
+      "technologies": ["Java", "Spring Boot", "MySQL", "Docker", "AWS"]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Hiring Tracker",
+      "description": "A recruitment workflow app",
+      "bullets": [
+        "Designed role-based APIs and JWT authentication",
+        "Implemented React dashboard for application pipeline"
+      ],
+      "technologies": ["Spring Boot", "React", "PostgreSQL"]
+    }
+  ],
+  "education": [
+    {
+      "degree": "B.E. Computer Engineering",
+      "institution": "XYZ University",
+      "year": "2023"
+    }
+  ]
+}

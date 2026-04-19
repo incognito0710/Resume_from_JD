@@ -1,0 +1,12 @@
+We are hiring a Java Backend Engineer.
+
+Responsibilities:
+- Build and maintain microservices using Java and Spring Boot
+- Design and optimize SQL schemas and queries
+- Work with Docker and AWS deployment pipelines
+- Collaborate with frontend developers and product stakeholders
+
+Requirements:
+- Strong Java and Spring Boot experience
+- Hands-on with REST APIs, MySQL or PostgreSQL
+- Familiarity with CI/CD and Git workflows
