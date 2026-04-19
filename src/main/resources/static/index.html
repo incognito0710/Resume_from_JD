@@ -72,6 +72,10 @@
       <label for="resume">Resume JSON</label>
       <textarea id="resume" placeholder='{"name":"...","skills":["Java"]}'></textarea>
 
+      <label for="resumePdf">Or upload resume PDF</label>
+      <input id="resumePdf" type="file" accept="application/pdf" />
+      <p class="small">Use either Resume JSON or Resume PDF. If both are provided, PDF is preferred.</p>
+
       <div class="row">
         <div>
           <label for="job">Job Description</label>
@@ -103,21 +107,52 @@
       resultEl.style.display = "none";
       resultEl.innerHTML = "";
 
-      let resume;
-      try {
-        resume = JSON.parse(document.getElementById("resume").value || "{}");
-      } catch (e) {
-        statusEl.textContent = "Resume JSON is invalid.";
-        return;
-      }
-
-      const payload = {
-        resume,
-        job_description: document.getElementById("job").value,
-        job_url: document.getElementById("jobUrl").value
-      };
+      const pdfInput = document.getElementById("resumePdf");
+      const hasPdf = pdfInput.files && pdfInput.files.length > 0;
 
       try {
+        if (hasPdf) {
+          const form = new FormData();
+          form.append("resume_pdf", pdfInput.files[0]);
+          form.append("job_description", document.getElementById("job").value || "");
+          form.append("job_url", document.getElementById("jobUrl").value || "");
+
+          const res = await fetch("/generate-resume-pdf", {
+            method: "POST",
+            body: form
+          });
+
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || "Request failed");
+          }
+
+          resultEl.innerHTML = `
+            <p><strong>Success.</strong> Download your files:</p>
+            <a href="${data.pdfUrl}" target="_blank">Download PDF</a>
+            <a href="${data.texUrl}" target="_blank">Download LaTeX</a>
+            <p class="small">Matched keywords: ${(data.matchedKeywords || []).join(", ")}</p>
+            <p class="small">Missing keywords: ${(data.missingKeywords || []).join(", ")}</p>
+          `;
+          resultEl.style.display = "block";
+          statusEl.textContent = "Done";
+          return;
+        }
+
+        let resume;
+        try {
+          resume = JSON.parse(document.getElementById("resume").value || "{}");
+        } catch (e) {
+          statusEl.textContent = "Resume JSON is invalid.";
+          return;
+        }
+
+        const payload = {
+          resume,
+          job_description: document.getElementById("job").value,
+          job_url: document.getElementById("jobUrl").value
+        };
+
         const res = await fetch("/generate-resume", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

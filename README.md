@@ -61,6 +61,26 @@ Example request:
 }
 ```
 
+### POST `/generate-resume-pdf`
+
+Multipart form fields:
+
+- `resume_pdf` (required, PDF file)
+- `job_description` (optional)
+- `job_url` (optional)
+
+Response:
+
+```json
+{
+  "pdfUrl": "/files/<token>/resume.pdf",
+  "texUrl": "/files/<token>/resume.tex",
+  "outputId": "<uuid>",
+  "matchedKeywords": ["java"],
+  "missingKeywords": ["docker"]
+}
+```
+
 Example response:
 
 ```json
